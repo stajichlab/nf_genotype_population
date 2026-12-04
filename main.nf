@@ -3,6 +3,7 @@ nextflow.enable.dsl = 2
 
 include { GENOTYPE_POPULATION } from './workflows/genotype_population.nf'
 include { PLOIDY_INFERENCE }    from './subworkflows/local/ploidy_inference/main.nf'
+include { REFERENCE_INDEX }     from './modules/local/reference_index/main.nf'
 include { PREPARE_CRAMS }       from './subworkflows/local/prepare_crams/main.nf'
 
 // CORRECTION 2 (Task 13 binding ruling): Channel.fromFilePairs("*.{cram,cram.crai}", ...)
@@ -40,29 +41,31 @@ def requireParams(Map required) {
 // ploidy_overrides.csv for the next (default) run.
 //
 // Run with:
-//   nextflow run main.nf -entry PLOIDY_ONLY --cram_dir ... --reference ... --reference_fai ... --metadata ...
+//   nextflow run main.nf -entry PLOIDY_ONLY --cram_dir ... --reference ...--metadata ...
 // NOTE: on this cluster's installed Nextflow (26.04.6), the default "strict
 // parser" rejects the `-entry` CLI flag outright ("The `-entry` option is not
 // supported with the strict parser"), regardless of how many named workflow
 // blocks this file has. Prefix the run with NXF_SYNTAX_PARSER=v1 to restore
 // the legacy parser, which does support -entry, e.g.:
-//   NXF_SYNTAX_PARSER=v1 nextflow run main.nf -entry PLOIDY_ONLY --cram_dir ... --reference ... --reference_fai ... --metadata ...
+//   NXF_SYNTAX_PARSER=v1 nextflow run main.nf -entry PLOIDY_ONLY --cram_dir ... --reference ...--metadata ...
 workflow PLOIDY_ONLY {
     requireParams([
         cram_dir     : 'FLAT directory of <strain>.cram / <strain>.cram.crai pairs',
         reference    : 'reference genome FASTA',
-        reference_fai: 'reference genome .fai index',
         metadata     : 'metadata.txt (strain -> ploidy, for the AGREE/DISAGREE crosscheck)',
     ])
 
     // GATK 4.5 reads only CRAM 3.0; rewrite any other CRAM version first.
-    PREPARE_CRAMS(buildCramCh(), file(params.reference), file(params.reference_fai))
+    REFERENCE_INDEX(file(params.reference))
+    ref_fai  = REFERENCE_INDEX.out.fai.first()
+    ref_dict = REFERENCE_INDEX.out.dict.first()
+    PREPARE_CRAMS(buildCramCh(), file(params.reference), ref_fai)
     cram_ch = PREPARE_CRAMS.out.cram
 
     PLOIDY_INFERENCE(
         cram_ch,
         file(params.reference),
-        file(params.reference_fai),
+        ref_fai,
         file(params.metadata),
     )
 
@@ -81,8 +84,6 @@ workflow {
     requireParams([
         cram_dir          : 'FLAT directory of <strain>.cram / <strain>.cram.crai pairs',
         reference         : 'reference genome FASTA',
-        reference_fai     : 'reference genome .fai index',
-        reference_dict    : 'reference genome GATK sequence dictionary (.dict)',
         metadata          : 'metadata.txt (strain -> ploidy)',
         ploidy_overrides  : 'human-reviewed strain,ploidy CSV - ONE ROW PER STRAIN (see README)',
         population_sets   : 'population_sets YAML (defaults to assets/population_sets.yaml)',
@@ -100,14 +101,17 @@ workflow {
     }
 
     // GATK 4.5 reads only CRAM 3.0; rewrite any other CRAM version first.
-    PREPARE_CRAMS(buildCramCh(), file(params.reference), file(params.reference_fai))
+    REFERENCE_INDEX(file(params.reference))
+    ref_fai  = REFERENCE_INDEX.out.fai.first()
+    ref_dict = REFERENCE_INDEX.out.dict.first()
+    PREPARE_CRAMS(buildCramCh(), file(params.reference), ref_fai)
     cram_ch = PREPARE_CRAMS.out.cram
 
     GENOTYPE_POPULATION(
         cram_ch,
         file(params.reference),
-        file(params.reference_fai),
-        file(params.reference_dict),
+        ref_fai,
+        ref_dict,
         file(params.metadata),
         file(params.ploidy_overrides),
         file(params.population_sets),

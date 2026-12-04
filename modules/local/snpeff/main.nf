@@ -18,9 +18,9 @@ process SNPEFF_ANNOTATE {
     tuple val(population), path("${population}.annotated.vcf.gz"), path("${population}.annotated.vcf.gz.tbi"), emit: vcf
 
     script:
-    // snpeff_db_dir is the database root as built per conf/snpeff.config's
+    // snpeff_db_dir is the database root as built per docs/species/README.md's
     // recipe: it contains a snpEff.config (base config + this genome's
-    // custom entry, see conf/snpeff.config) at its root, and a data/
+    // custom entry) at its root, and a data/
     // subdirectory holding data/<snpeff_genome_name>/{sequences.fa,genes.gtf,...}.
     // -c is required: without it snpEff falls back to the container's own
     // bundled default config, which has no entry for our custom genome name

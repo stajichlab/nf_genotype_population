@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Generate assets/population_sets.yaml for Phase 1.
+"""Generate a single-key 'all' population YAML from a reconciliation table.
+
+LEGACY: the pipeline ignores an 'all' key in population_sets.yaml; the 'all'
+population is derived at runtime from the GVCFs in each run. This script is
+not needed for current runs. It is kept for reference.
 
 Phase 1 scope (binding project ruling): only the 'all' population is
 implemented. This script reads reconciliation_table.csv and writes a

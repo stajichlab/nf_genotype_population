@@ -14,10 +14,10 @@ Why per callable Mb (2026-10-03): the earlier metric divided by the number of
 variant sites (het + hom-alt). `bcftools call -v` writes only variant sites,
 so that denominator is mostly the hom-alt count, i.e. the distance from the
 reference. For a strain close to the reference it is tiny, and a few noise
-hets in repeats gave het fractions of 0.1-0.2. In the DH4148 population, 114
-of 115 near-reference haploids were called diploid that way (see
-Rhodotorula_mucilaginosa_DH4148_ref/docs/ploidy_assessment_2026-10-03.md).
-The old ratio is still reported as `het_fraction` for comparison only.
+hets in repeats gave het fractions of 0.1-0.2. In a prior population study,
+most near-reference haploids were called diploid by that ratio. The old ratio
+is still reported as `het_fraction` for comparison only. Species-specific
+calibration numbers are in docs/species/.
 """
 
 import argparse
@@ -130,9 +130,9 @@ def call_ploidy(value, threshold, callable_bp=None, min_callable_bp=0):
     """value: balanced hets per callable Mb.
 
     'unknown' if value is None or callable_bp is below min_callable_bp: with
-    little callable sequence the rate is unstable (DH4148 strains with
-    0.9-2.8 Mb callable, 4-14% of the 20.4 Mb genome, gave 655-10,336
-    hets/Mb whatever their ploidy; 5.2 Mb, 25%, gave a normal value).
+    little callable sequence the rate is unstable (in a prior study, strains
+    with 4-14% of the genome callable gave 655-10,336 hets/Mb whatever their
+    ploidy). Species-specific numbers are in docs/species/.
     """
     if value is None:
         return "unknown"
