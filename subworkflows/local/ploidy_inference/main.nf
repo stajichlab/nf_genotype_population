@@ -26,6 +26,11 @@ workflow PLOIDY_INFERENCE {
     // was needed there either.
     def ploidy_method = params.ploidy_method ?: 'custom_het_script'
     if (ploidy_method == 'custom_het_script') {
+        // The het-per-Mb cutoff is species-specific and has no default. Passing
+        // null would reach the script as the literal string "null", so stop here.
+        if (params.ploidy_het_per_mb_threshold == null) {
+            error "params.ploidy_het_per_mb_threshold is required for ploidy_method 'custom_het_script'. Set it from a calibration for your species (see docs/species/)."
+        }
         // Same repeat mask as VARIANT_QC_FILTER: repeats are the main source of
         // noise hets in haploids.
         def mask_bed = params.mask_bed ? file(params.mask_bed, checkIfExists: true) : file("${projectDir}/assets/NO_FILE")

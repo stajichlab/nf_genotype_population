@@ -21,7 +21,7 @@ REVISION HISTORY, both changes driven by real data, not guesses:
 
 1. An earlier version of this function used a fixed absolute cutoff
    (MAX_CONFIDENT_DIPLOID_DELTA = 0.05) on the diploid delta to decide
-   "confident enough to call diploid". Running this against 6 REAL DH4148
+   "confident enough to call diploid". Running this against 6 REAL
    CRAMs (not the synthetic test fixtures) showed the delta magnitude is
    NOT a normalized confidence score - it scales with the number of
    informative sites, and came back in the hundreds to tens-of-thousands
@@ -33,7 +33,7 @@ REVISION HISTORY, both changes driven by real data, not guesses:
 2. In its place, this function now uses ONLY `best_fit_model` (which of
    diploid/triploid/tetraploid nQuire's lrdmodel scored lowest,
    i.e. best) - not any delta magnitude. In a 6-strain real-data pilot
-   (3 metadata-haploid, 3 metadata-diploid DH4148 strains), best_fit_model
+   (3 metadata-haploid, 3 metadata-diploid strains), best_fit_model
    perfectly separated the two groups: all 3 diploid-by-metadata strains
    had best_fit_model == "diploid"; all 3 haploid-by-metadata strains had
    best_fit_model == "tetraploid" (nQuire, lacking a haploid model,

@@ -19,7 +19,7 @@ LRDMODEL_STDOUT_NAN = (
     "base.bin\tnan\tnan\tnan\tnan\tnan\tnan\tnan\n"
 )
 
-# Real-scale magnitudes observed running the 6-strain DH4148 pilot (not
+# Real-scale magnitudes observed running a 6-strain real-data pilot (not
 # synthetic) - deltas in the thousands, nowhere near the old 0.05 absolute
 # threshold this function no longer uses.
 LRDMODEL_STDOUT_REAL_DIPLOID = (

@@ -1,11 +1,11 @@
 # nf_genotype_population
 
 Ploidy-aware per-strain GATK4 calling, joint genotyping, and hard-filtering
-for Rhodotorula population genomics on UCR HPCC. Consumes CRAM output from
+for haploid and diploid fungal population genomics on UCR HPCC. Consumes CRAM output from
 an nf-core/sarek run (Sarek itself only used through alignment/dedup - see
 this project's design spec).
 
-Design spec: see `Rhodotorula_mucilaginosa_DH4148_ref/docs/superpowers/specs/2026-09-12-nf-genotype-population-design.md`.
+Design spec: kept in the Rhodotorula reference project, not in this repository. Species notes are in `docs/species/`.
 
 ## Usage
 
@@ -18,8 +18,8 @@ Run the PLOIDY_ONLY entry point to infer ploidy per strain and generate a human-
 ```bash
 NXF_SYNTAX_PARSER=v1 nextflow run main.nf -entry PLOIDY_ONLY -profile hpcc \
     --cram_dir /path/to/flat_cram_dir \
-    --reference /path/to/refgenome/GCA_058775505.1_UCR_RmucDH4148_1.0_genomic.fna \
-    --reference_fai /path/to/refgenome/GCA_058775505.1_UCR_RmucDH4148_1.0_genomic.fna.fai \
+    --reference /path/to/refgenome/reference.fna \
+    \
     --metadata /path/to/metadata.txt
 ```
 
@@ -34,17 +34,13 @@ How `custom_het_script` decides:
 2. It keeps sites with QUAL >= 30 and DP >= 10 that are outside the mask.
 3. It counts the biallelic SNPs called heterozygous with allele balance 0.35-0.65.
 4. It divides that count by the callable bases: `samtools depth` at the same quality floors, depth >= 10, outside the mask.
-5. A strain is diploid if it has more than `--ploidy_het_per_mb_threshold` (default 1000) balanced het SNPs per callable Mb. It is `unknown` if its callable bases are less than `--ploidy_min_callable_fraction` (default 0.25) of the reference length.
+5. A strain is diploid if it has more than `--ploidy_het_per_mb_threshold` (required, no default) balanced het SNPs per callable Mb. It is `unknown` if its callable bases are less than `--ploidy_min_callable_fraction` (default 0.25) of the reference length.
 
-These defaults come from a run on all 319 DH4148 strains (2026-10-03, genome 20.4 Mb):
-- Among strains with at least 10 Mb callable, haploids scored at most 453 hets/Mb and diploids at least 1,785.
-- One exception: EXF_12768, a haploid with mixed reads, scored 2,295.
-- Strains with 0.9-2.8 Mb callable (4-14% of the genome) gave unstable values (655-10,336).
-- A strain with 5.2 Mb callable (25%) gave a normal haploid value.
+The threshold has no default. Set it from a calibration on strains of known ploidy for your species. Calibration records are in `docs/species/`.
 
 `results/ploidy/ploidy_inference_all.csv` reports `het_per_mb`, `n_het`, `n_snp_sites` and `callable_bp`. It also reports the old ratio `het_fraction` (balanced hets / variant sites) for comparison only.
 
-The old ratio must not be used to call ploidy. Its denominator is mostly the hom-alt count, so it shrinks for strains close to the reference. In the DH4148 population it called 114 of 115 near-reference haploids diploid.
+The old ratio must not be used to call ploidy. Its denominator is mostly the hom-alt count, so it shrinks for strains close to the reference. In a prior population study it called most near-reference haploids diploid.
 
 ### Phase 2: Manual Review and Full Genotyping
 
@@ -79,14 +75,13 @@ the callset). The reverse also aborts: a row here with no matching CRAM.
 ```bash
 nextflow run main.nf -profile hpcc \
     --cram_dir /path/to/flat_cram_dir \
-    --reference /path/to/refgenome/GCA_058775505.1_UCR_RmucDH4148_1.0_genomic.fna \
-    --reference_fai /path/to/refgenome/GCA_058775505.1_UCR_RmucDH4148_1.0_genomic.fna.fai \
-    --reference_dict /path/to/refgenome/GCA_058775505.1_UCR_RmucDH4148_1.0_genomic.dict \
+    --reference /path/to/refgenome/reference.fna \
+    \
     --metadata /path/to/metadata.txt \
     --ploidy_overrides /path/to/ploidy_overrides.csv \
     --population_sets assets/population_sets.yaml \
     --snpeff_db_dir /path/to/snpeff_db \
-    --snpeff_genome_name RmucDH4148 \
+    --snpeff_genome_name <genome_name> \
     --mask_bed /path/to/mask.bed
 ```
 
@@ -153,11 +148,11 @@ Named groups use the bash PopGenomics pipeline format. A flat map without the
 
 ```yaml
 Populations:
-  rmuc_core:
-    - DBVPG_3044
-    - EXF_1510
-  hybrid_diploids:
-    - DBVPG_3045
+  pop_a:
+    - STRAIN_1
+    - STRAIN_2
+  pop_b:
+    - STRAIN_3
 ```
 
 Each group gets its own QC filter, SnpEff annotation, alignment and tree, named
@@ -187,15 +182,14 @@ form Sarek CRAMs give). A strain with no match is skipped with a warning, and
   ```
   (renames `<strain>.md.cram` → `<strain>.cram` and `<strain>.md.cram.crai` → `<strain>.cram.crai` via symlinks, matching the strain-name key `buildCramCh()` derives from the filename). Supporting Sarek's nested layout directly (e.g. a recursive glob) is a good candidate for a small follow-up fix, not yet done.
 - **reference** (required for both phases): Reference genome FASTA file.
-- **reference_fai** (required for both phases): Reference genome FAI index file.
-- **reference_dict** (required for Phase 2 only): Reference genome GATK sequence dictionary file (`.dict`).
+- **reference indexes** (not parameters): the pipeline builds `<reference>.fai` (samtools faidx) and the GATK `.dict` (named `<reference minus .fa/.fasta/.fna>.dict`) from `--reference` on every run, in process `REFERENCE_INDEX`. Do not pass index files; they are always generated from the FASTA.
 - **metadata** (required for both phases): Metadata file mapping strain names to attributes (e.g., `metadata.txt`).
 - **ploidy_overrides** (required for Phase 2 only): CSV with columns `strain,ploidy`, **one row for every strain that has a CRAM**. Values must be `haploid` or `diploid`. See "Building `ploidy_overrides.csv`" above — a partial file aborts the run.
 - **population_sets** (default: `assets/population_sets.yaml`): YAML defining named sub-population groups (Phase 2). The built-in `all` group is **not** read from this file; it is derived at runtime from every strain that produced a GVCF, and an `all` key in the YAML is ignored.
 - **snpeff_db_dir** (required for Phase 2 only): Directory containing SnpEff database files.
-- **snpeff_genome_name** (required for Phase 2 only): SnpEff genome database name (e.g., `RmucDH4148`).
+- **snpeff_genome_name** (required for Phase 2 only): SnpEff genome database name (e.g., `MyGenome`). See `docs/species/README.md` for building one.
 - **mask_bed** (optional, strongly recommended): BED of repeat and low-complexity intervals to exclude (for example RepeatMasker + dustmasker + TRF, merged). If unset the run warns and does no masking.
-- **ploidy_het_per_mb_threshold** (default 1000): `custom_het_script` calls a strain diploid above this many balanced het SNPs per callable Mb.
+- **ploidy_het_per_mb_threshold** (required when `ploidy_method` is `custom_het_script`; no default): `custom_het_script` calls a strain diploid above this many balanced het SNPs per callable Mb. The run stops if it is unset.
 - **ploidy_min_callable_fraction** (default 0.25): if callable bases are below this fraction of the reference length, `custom_het_script` reports `unknown`.
 - **qc_min_gq** (default 20), **qc_min_dp** (default 5), **qc_min_ab** (default 0.2), **qc_hap_min_af** (default 0.8), **qc_dp_max_factor** (default 2), **qc_max_missing** (default 0.1), **qc_min_maf** (default 0.05): VARIANT_QC_FILTER thresholds; see "Variant QC" above.
 - **population_mode** (default `subset`): `subset` or `regenotype`; see "Populations" above.
@@ -205,12 +199,7 @@ form Sarek CRAMs give). A strain with no match is skipped with a warning, and
 
 ### SnpEff Database
 
-A pre-built SnpEff database for R. mucilaginosa DH4148 is available at:
-```
-/bigdata/stajichlab/shared/lib/snpeff_db/RmucDH4148
-```
-
-Use `--snpeff_db_dir /bigdata/stajichlab/shared/lib/snpeff_db/RmucDH4148` and `--snpeff_genome_name RmucDH4148` for real production runs.
+The pipeline needs a SnpEff database directory (`--snpeff_db_dir`) and a genome name (`--snpeff_genome_name`). Build one as described in `docs/species/README.md`. The Af293 database for this project is described in `docs/species/aspergillus_af293.md`.
 
 ## Containers
 
@@ -272,7 +261,7 @@ nextflow run tests/smoke_joint_genotyping.nf  -profile hpcc
 
 ## Phase 2+ (not yet implemented)
 
-See `Rhodotorula_mucilaginosa_DH4148_ref/docs/superpowers/specs/2026-09-12-nf-genotype-population-design.md`
+See the design spec kept in the Rhodotorula reference project
 for nQuire/nQuack ploidy methods, population-sliced joint genotyping beyond
 `all`, mosdepth/CNV visualization, empirical population-structure proposal,
 and full CNV calling.

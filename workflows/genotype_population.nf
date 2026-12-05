@@ -75,9 +75,13 @@ workflow GENOTYPE_POPULATION {
     // limitation (CORRECTION 3's underlying fix - deriving contig names from
     // the .fai's first column rather than reference_fai.baseName's wrong
     // filename-derived value - is unchanged and still required).
-    def faiLines = reference_fai.text.readLines().findAll { it.trim() }
-    def intervals = faiLines.collect { it.split('\t')[0] }
-    log.info "Joint genotyping will cover all ${intervals.size()} contig(s) in ${reference_fai.name}."
+    // reference_fai is a channel value (built by REFERENCE_INDEX), not a file,
+    // so it must be read inside a channel operator. Reading .text at workflow
+    // scope recurses through DataflowExpression and overflows the stack.
+    def intervals = reference_fai.map { fai ->
+        fai.text.readLines().findAll { it.trim() }.collect { it.split('\t')[0] }
+    }
+    intervals.subscribe { list -> log.info "Joint genotyping will cover ${list.size()} contig(s)." }
 
     JOINT_GENOTYPING(
         GATK4_HAPLOTYPECALLER.out.gvcf,
